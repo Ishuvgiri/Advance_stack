@@ -3,8 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Models\Course;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
 class CourseController extends Controller
@@ -21,11 +24,38 @@ class CourseController extends Controller
         ];
     }
 
-    public function index(): View
+    public function index(Request $request): View
     {
-        $courses = Course::latest()->paginate(10);
+        $courses = $this->coursesFor($request)->paginate(10);
 
         return view('courses.index', compact('courses'));
+    }
+
+    public function search(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'search' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $courses = $this->coursesFor($request)
+            ->when(
+                $validated['search'] ?? null,
+                fn (Builder $query, string $search) => $query->where('name', 'like', "%{$search}%")
+            )
+            ->paginate(10)
+            ->withQueryString();
+
+        return response()->json([
+            'rows' => view('courses._rows', compact('courses'))->render(),
+            'pagination' => $courses->links()->render(),
+        ]);
+    }
+
+    private function coursesFor(Request $request): Builder
+    {
+        $user = $request->user();
+
+        return ($user->role === 'admin' ? Course::query() : $user->courses()->getQuery())->latest();
     }
 
     public function create(): View
@@ -37,7 +67,7 @@ class CourseController extends Controller
     {
         $data = $request->validate($this->rules());
         $data['is_active'] = $request->boolean('is_active');
-        Course::create($data);
+        $request->user()->courses()->create($data);
 
         return redirect()
             ->route('courses.index')
@@ -46,16 +76,22 @@ class CourseController extends Controller
 
     public function show(Course $course): View
     {
+        Gate::authorize('manage-course', $course);
+
         return view('courses.show', compact('course'));
     }
 
     public function edit(Course $course): View
     {
+        Gate::authorize('manage-course', $course);
+
         return view('courses.edit', compact('course'));
     }
 
     public function update(Request $request, Course $course): RedirectResponse
     {
+        Gate::authorize('manage-course', $course);
+
         $data = $request->validate($this->rules());
         $data['is_active'] = $request->boolean('is_active');
         $course->update($data);
@@ -67,6 +103,8 @@ class CourseController extends Controller
 
     public function destroy(Course $course): RedirectResponse
     {
+        Gate::authorize('manage-course', $course);
+
         $course->delete();
 
         return redirect()

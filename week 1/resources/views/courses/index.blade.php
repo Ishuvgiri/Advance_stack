@@ -8,6 +8,13 @@
         <a href="{{ route('courses.create') }}" class="btn btn-primary">+ Add Course</a>
     </div>
 
+    <div class="mb-3">
+        <label for="course-search" class="form-label">Search Courses</label>
+        <input type="search" id="course-search" class="form-control"
+            placeholder="Search by course name..." autocomplete="off">
+    </div>
+    <div id="course-search-error" class="alert alert-danger" role="alert" hidden></div>
+
     <div class="table-responsive">
         <table class="table table-striped align-middle">
             <thead>
@@ -21,38 +28,60 @@
                     <th class="text-end">Actions</th>
                 </tr>
             </thead>
-            <tbody>
-                @forelse ($courses as $course)
-                    <tr>
-                        <td>{{ $course->id }}</td>
-                        <td>{{ $course->name }}</td>
-                        <td>{{ $course->duration }} wks</td>
-                        <td>{{ number_format((float) $course->fee, 2) }}</td>
-                        <td>{{ $course->difficulty }}</td>
-                        <td>
-                            <span class="badge {{ $course->is_active ? 'bg-success' : 'bg-secondary' }}">
-                                {{ $course->is_active ? 'Active' : 'Inactive' }}
-                            </span>
-                        </td>
-                        <td class="text-end">
-                            <a href="{{ route('courses.show', $course) }}" class="btn btn-sm btn-info">View</a>
-                            <a href="{{ route('courses.edit', $course) }}" class="btn btn-sm btn-warning">Edit</a>
-                            <form action="{{ route('courses.destroy', $course) }}" method="POST" class="d-inline"
-                                onsubmit="return confirm('Delete this course?');">
-                                @csrf
-                                @method('DELETE')
-                                <button type="submit" class="btn btn-sm btn-danger">Delete</button>
-                            </form>
-                        </td>
-                    </tr>
-                @empty
-                    <tr>
-                        <td colspan="7" class="text-center text-muted">No courses yet.</td>
-                    </tr>
-                @endforelse
+            <tbody id="course-results">
+                @include('courses._rows')
             </tbody>
         </table>
     </div>
 
-    {{ $courses->links() }}
+    <div id="course-pagination">{{ $courses->links() }}</div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const input = document.getElementById('course-search');
+            const results = document.getElementById('course-results');
+            const pagination = document.getElementById('course-pagination');
+            const error = document.getElementById('course-search-error');
+            const endpoint = @json(route('courses.search'));
+            let timer;
+            let request;
+
+            const loadCourses = async (page = 1) => {
+                if (request) request.abort();
+                request = new AbortController();
+                const params = new URLSearchParams({ search: input.value, page });
+                error.hidden = true;
+
+                try {
+                    const response = await fetch(`${endpoint}?${params}`, {
+                        headers: { Accept: 'application/json' },
+                        signal: request.signal,
+                    });
+                    if (!response.ok) throw new Error('Course search failed.');
+
+                    const data = await response.json();
+                    results.innerHTML = data.rows;
+                    pagination.innerHTML = data.pagination;
+                } catch (exception) {
+                    if (exception.name !== 'AbortError') {
+                        error.textContent = exception.message;
+                        error.hidden = false;
+                    }
+                }
+            };
+
+            input.addEventListener('input', () => {
+                clearTimeout(timer);
+                timer = setTimeout(() => loadCourses(), 250);
+            });
+
+            pagination.addEventListener('click', (event) => {
+                const link = event.target.closest('a');
+                if (!link) return;
+
+                event.preventDefault();
+                loadCourses(new URL(link.href).searchParams.get('page') || 1);
+            });
+        });
+    </script>
 @endsection
