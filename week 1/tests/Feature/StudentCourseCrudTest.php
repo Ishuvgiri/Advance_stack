@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Course;
 use App\Models\Student;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -13,6 +14,8 @@ class StudentCourseCrudTest extends TestCase
 
     public function test_students_can_be_created_viewed_updated_and_deleted(): void
     {
+        $this->actingAs(User::factory()->create());
+
         $studentData = [
             'name' => 'Avery Student',
             'email' => 'avery@example.com',
@@ -45,6 +48,8 @@ class StudentCourseCrudTest extends TestCase
 
     public function test_student_email_must_be_unique(): void
     {
+        $this->actingAs(User::factory()->create());
+
         $student = Student::create([
             'name' => 'Existing Student',
             'email' => 'taken@example.com',
@@ -67,6 +72,9 @@ class StudentCourseCrudTest extends TestCase
 
     public function test_courses_can_be_created_viewed_updated_and_deleted(): void
     {
+        $user = User::factory()->create();
+        $this->actingAs($user);
+
         $courseData = [
             'name' => 'Laravel Basics',
             'description' => 'An introduction to Laravel.',
