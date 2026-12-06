@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\Course;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -24,11 +26,36 @@ class CourseController extends Controller
 
     public function index(Request $request): View
     {
-        $courses = $request->user()->role === 'admin'
-            ? Course::latest()->paginate(10)
-            : $request->user()->courses()->latest()->paginate(10);
+        $courses = $this->coursesFor($request)->paginate(10);
 
         return view('courses.index', compact('courses'));
+    }
+
+    public function search(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'search' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $courses = $this->coursesFor($request)
+            ->when(
+                $validated['search'] ?? null,
+                fn (Builder $query, string $search) => $query->where('name', 'like', "%{$search}%")
+            )
+            ->paginate(10)
+            ->withQueryString();
+
+        return response()->json([
+            'rows' => view('courses._rows', compact('courses'))->render(),
+            'pagination' => $courses->links()->render(),
+        ]);
+    }
+
+    private function coursesFor(Request $request): Builder
+    {
+        $user = $request->user();
+
+        return ($user->role === 'admin' ? Course::query() : $user->courses()->getQuery())->latest();
     }
 
     public function create(): View

@@ -8,6 +8,13 @@
         <a href="{{ route('students.create') }}" class="btn btn-primary">+ Add Student</a>
     </div>
 
+    <div class="mb-3">
+        <label for="student-search" class="form-label">Search Students</label>
+        <input type="search" id="student-search" class="form-control"
+            placeholder="Search by name or email..." value="{{ request('search') }}" autocomplete="off">
+    </div>
+    <div id="student-search-error" class="alert alert-danger" role="alert" hidden></div>
+
     <div class="table-responsive">
         <table class="table table-striped align-middle">
             <thead>
@@ -20,33 +27,60 @@
                     <th class="text-end">Actions</th>
                 </tr>
             </thead>
-            <tbody>
-                @forelse ($students as $student)
-                    <tr>
-                        <td>{{ $student->id }}</td>
-                        <td>{{ $student->name }}</td>
-                        <td>{{ $student->email }}</td>
-                        <td>{{ $student->phone }}</td>
-                        <td>{{ $student->date_of_birth->format('d M Y') }}</td>
-                        <td class="text-end">
-                            <a href="{{ route('students.show', $student) }}" class="btn btn-sm btn-info">View</a>
-                            <a href="{{ route('students.edit', $student) }}" class="btn btn-sm btn-warning">Edit</a>
-                            <form action="{{ route('students.destroy', $student) }}" method="POST" class="d-inline"
-                                onsubmit="return confirm('Delete this student?');">
-                                @csrf
-                                @method('DELETE')
-                                <button type="submit" class="btn btn-sm btn-danger">Delete</button>
-                            </form>
-                        </td>
-                    </tr>
-                @empty
-                    <tr>
-                        <td colspan="6" class="text-center text-muted">No students yet.</td>
-                    </tr>
-                @endforelse
+            <tbody id="student-results">
+                @include('students._rows')
             </tbody>
         </table>
     </div>
 
-    {{ $students->links() }}
+    <div id="student-pagination">{{ $students->links() }}</div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const input = document.getElementById('student-search');
+            const results = document.getElementById('student-results');
+            const pagination = document.getElementById('student-pagination');
+            const error = document.getElementById('student-search-error');
+            const endpoint = @json(route('students.search'));
+            let timer;
+            let request;
+
+            const loadStudents = async (page = 1) => {
+                if (request) request.abort();
+                request = new AbortController();
+                const params = new URLSearchParams({ search: input.value, page });
+                error.hidden = true;
+
+                try {
+                    const response = await fetch(`${endpoint}?${params}`, {
+                        headers: { Accept: 'application/json' },
+                        signal: request.signal,
+                    });
+                    if (!response.ok) throw new Error('Student search failed.');
+
+                    const data = await response.json();
+                    results.innerHTML = data.rows;
+                    pagination.innerHTML = data.pagination;
+                } catch (exception) {
+                    if (exception.name !== 'AbortError') {
+                        error.textContent = exception.message;
+                        error.hidden = false;
+                    }
+                }
+            };
+
+            input.addEventListener('input', () => {
+                clearTimeout(timer);
+                timer = setTimeout(() => loadStudents(), 250);
+            });
+
+            pagination.addEventListener('click', (event) => {
+                const link = event.target.closest('a');
+                if (!link) return;
+
+                event.preventDefault();
+                loadStudents(new URL(link.href).searchParams.get('page') || 1);
+            });
+        });
+    </script>
 @endsection

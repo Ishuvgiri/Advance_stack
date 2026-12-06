@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\Student;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -26,11 +28,44 @@ class StudentController extends Controller
         ];
     }
 
-    public function index(): View
+    public function index(Request $request): View
     {
-        $students = Student::latest()->paginate(10);
+        $validated = $request->validate([
+            'search' => ['nullable', 'string', 'max:255'],
+        ]);
+        $students = $this->studentsFor($validated['search'] ?? null)
+            ->paginate(10)
+            ->withQueryString();
 
         return view('students.index', compact('students'));
+    }
+
+    public function search(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'search' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $students = $this->studentsFor($validated['search'] ?? null)
+            ->paginate(10)
+            ->withQueryString();
+
+        return response()->json([
+            'rows' => view('students._rows', compact('students'))->render(),
+            'pagination' => $students->links()->render(),
+        ]);
+    }
+
+    private function studentsFor(?string $search): Builder
+    {
+        return Student::query()
+            ->when($search, function (Builder $query, string $search): void {
+                $query->where(function (Builder $query) use ($search): void {
+                    $query->where('name', 'like', "%{$search}%")
+                        ->orWhere('email', 'like', "%{$search}%");
+                });
+            })
+            ->latest();
     }
 
     public function create(): View
