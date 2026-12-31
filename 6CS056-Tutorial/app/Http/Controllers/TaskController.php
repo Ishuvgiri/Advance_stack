@@ -2,26 +2,18 @@
 
 namespace App\Http\Controllers;
 
-use App\Http\Requests\StoreTaskRequest;
-use App\Http\Requests\UpdateTaskRequest;
 use App\Models\Task;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 
 class TaskController extends Controller
 {
     /**
      * Display a listing of the resource.
      */
-    public function index(Request $request)
+    public function index()
     {
-        $user = $request->user();
-        $tasks = $user->isAdmin()
-            ? Task::latest()->get()
-            : $user->tasks()->latest()->get();
-
-        return view('tasks.index', compact('tasks'));
+        $tasks = Task::latest()->get();
+        return view("tasks.index", compact('tasks'));
     }
 
     /**
@@ -29,17 +21,22 @@ class TaskController extends Controller
      */
     public function create()
     {
-        return view('tasks.create');
+        return view("tasks.create");
     }
 
     /**
      * Store a newly created resource in storage.
      */
-    public function store(StoreTaskRequest $request)
+    public function store(Request $request)
     {
-        $validated = $request->validated();
+        $validated = $request->validate([
+            'title' => 'required|string|max:255',
+            'description' => 'nullable|string',
+            'status' => 'required|in:pending,in_progress,completed',
+            'due_date' => 'nullable|date'
+        ]);
 
-        $request->user()->tasks()->create($validated);
+        Task::create($validated);
 
         return redirect()
             ->route('tasks.index')
@@ -51,11 +48,7 @@ class TaskController extends Controller
      */
     public function show(Task $task)
     {
-        if ($denial = $this->denialRedirect($task)) {
-            return $denial;
-        }
-
-        return view('tasks.show', compact('task'));
+        return view('tasks.show', compact("task"));
     }
 
     /**
@@ -63,23 +56,20 @@ class TaskController extends Controller
      */
     public function edit(Task $task)
     {
-        if ($denial = $this->denialRedirect($task)) {
-            return $denial;
-        }
-
         return view('tasks.edit', compact('task'));
     }
 
     /**
      * Update the specified resource in storage.
      */
-    public function update(UpdateTaskRequest $request, Task $task)
+    public function update(Request $request, Task $task)
     {
-        if ($denial = $this->denialRedirect($task)) {
-            return $denial;
-        }
-
-        $validated = $request->validated();
+        $validated = $request->validate([
+            'title' => 'required|string|max:255',
+            'description' => 'nullable|string',
+            'status' => 'required|in:pending,in_progress,completed',
+            'due_date' => 'nullable|date',
+        ]);
 
         $task->update($validated);
 
@@ -93,27 +83,10 @@ class TaskController extends Controller
      */
     public function destroy(Task $task)
     {
-        if ($denial = $this->denialRedirect($task)) {
-            return $denial;
-        }
-
         $task->delete();
 
         return redirect()
             ->route('tasks.index')
-            ->with('success', 'Task deleted successfully.');
-    }
-
-    private function denialRedirect(Task $task): ?RedirectResponse
-    {
-        $response = Gate::inspect('manage-task', $task);
-
-        if ($response->denied()) {
-            return redirect()
-                ->route('tasks.index')
-                ->with('error', $response->message());
-        }
-
-        return null;
+            ->with("success", "Task deleted successfully.");
     }
 }

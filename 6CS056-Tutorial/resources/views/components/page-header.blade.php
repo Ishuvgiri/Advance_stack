@@ -3,16 +3,14 @@
 'description' => null
 ])
 
-<div class="page-header">
+<div class="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
     <div>
-        <h1>{{ $title }}</h1>
-
-        @if($description)
-        <p>{{ $description }}</p>
+        <h1 class="text-2xl font-bold tracking-tight text-slate-900">{{ $title }}</h1>
+        @if ($description)
+            <p class="mt-1 text-sm text-slate-500">{{ $description }}</p>
         @endif
     </div>
-
-    <div>
-        {{$slot}}
+    <div class="shrink-0">
+        {{ $slot }}
     </div>
 </div>
